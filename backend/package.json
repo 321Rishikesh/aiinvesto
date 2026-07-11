@@ -1,0 +1,25 @@
+{
+  "name": "ai-investment-research-agent-backend",
+  "version": "1.0.0",
+  "description": "Backend service for AI Investment Research Agent",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@google/generative-ai": "^0.21.0",
+    "@langchain/core": "^0.3.0",
+    "@langchain/google-genai": "^0.1.0",
+    "@langchain/openai": "^0.3.0",
+    "ai-investment-research-agent-root": "file:..",
+    "axios": "^1.7.2",
+    "cheerio": "^1.0.0-rc.12",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "langchain": "^0.3.0",
+    "mongoose": "^8.4.1"
+  }
+}
