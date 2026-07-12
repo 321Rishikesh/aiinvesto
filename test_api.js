@@ -1,8 +1,8 @@
 const http = require('http');
 
-console.log('Sending research request for "Tesla" to http://localhost:5000/api/research...');
+console.log('Sending research request for "Tesla" to http://localhost:4000/api/research...');
 
-const req = http.get('http://localhost:5000/api/research?company=Tesla', (res) => {
+const req = http.get('http://localhost:4000/api/research?company=Tesla', (res) => {
   console.log(`Response Status: ${res.statusCode}`);
   console.log('--- SSE Logs Stream ---');
   
@@ -46,7 +46,7 @@ req.on('error', (e) => {
 
 function verifySavedReport() {
   console.log('\nQuerying reports list from history API...');
-  http.get('http://localhost:5000/api/reports', (res) => {
+  http.get('http://localhost:4000/api/reports', (res) => {
     let body = '';
     res.on('data', (d) => body += d);
     res.on('end', () => {

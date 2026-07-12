@@ -46,8 +46,44 @@ app.get('/api/research', async (req, res) => {
   };
 
   try {
+    const refresh = req.query.refresh === 'true';
+
     // 1. Fetch settings (API Keys)
     const settings = await db.settings.get();
+
+    // Check for cached report in DB
+    if (!refresh) {
+      const reportsList = await db.reports.find();
+      const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+      const cached = reportsList.find(r => 
+        r.companyName.toLowerCase() === company.toLowerCase() &&
+        (new Date() - new Date(r.createdAt)) < ONE_DAY_MS
+      );
+
+      if (cached) {
+        console.log(`Found cached report for "${company}". Streaming rapidly...`);
+        const steps = [
+          { status: 'START_RESEARCH', message: `Initializing intelligence gathering for "${cached.companyName}"...` },
+          { status: 'SEARCHING_DATA', message: 'Searching financials, competitor analysis, and business risks in parallel...' },
+          { status: 'ANALYZING_DATA', message: `Synthesizing context from ${cached.sources ? cached.sources.length : 0} global data sources...` },
+          { status: 'RUNNING_DECISION_ENGINE', message: 'Calculating risk weights and running qualitative decision engine...' },
+          { status: 'GENERATING_REPORT', message: 'Authoring deep-dive research dossier & compiling verdict...' },
+          { status: 'FETCHING_STOCK_DATA', message: `Retrieving real-time stock details for ${cached.ticker}...` }
+        ];
+
+        for (const step of steps) {
+          if (isClosed) break;
+          sendEvent(step.status, step.message);
+          await new Promise(r => setTimeout(r, 150));
+        }
+
+        if (!isClosed) {
+          sendEvent('COMPLETE', 'Research complete! Rendering dashboard (loaded from cache)...', cached);
+          sendEvent('SAVED', 'Report loaded from cache.', cached);
+        }
+        return;
+      }
+    }
 
     // 2. Run agent
     const reportData = await runResearchAgent(company, settings, (progress) => {

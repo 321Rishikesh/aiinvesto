@@ -69,7 +69,7 @@ export default function App() {
     startResearch(companyName);
   };
 
-  const startResearch = (companyName) => {
+  const startResearch = (companyName, refresh = false) => {
     if (isAnalyzing) return;
     
     setIsAnalyzing(true);
@@ -86,7 +86,8 @@ export default function App() {
     }
 
     // Connect to Server Sent Events
-    const es = new EventSource(`/api/research?company=${encodeURIComponent(companyName)}`);
+    const url = `/api/research?company=${encodeURIComponent(companyName)}` + (refresh ? '&refresh=true' : '');
+    const es = new EventSource(url);
     eventSourceRef.current = es;
 
     // Log start local step
@@ -358,7 +359,7 @@ export default function App() {
             <ReportDashboard 
               report={activeReport} 
               onDelete={deleteReport} 
-              onRerun={startResearch} 
+              onRerun={(name) => startResearch(name, true)} 
             />
           ) : (
             /* Home Search Screen */

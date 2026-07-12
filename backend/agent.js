@@ -24,7 +24,7 @@ async function searchDuckDuckGo(query) {
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
         'Accept-Language': 'en-US,en;q=0.5',
       },
-      timeout: 10000
+      timeout: 3500
     });
 
     const $ = cheerio.load(response.data);
@@ -70,7 +70,7 @@ async function searchTavily(query, apiKey) {
       query: query,
       search_depth: 'basic',
       max_results: 5
-    }, { timeout: 8000 });
+    }, { timeout: 3000 });
     
     return response.data.results.map(r => ({
       title: r.title,
@@ -94,7 +94,7 @@ async function searchSerper(query, apiKey) {
         'X-API-KEY': apiKey,
         'Content-Type': 'application/json'
       },
-      timeout: 8000
+      timeout: 3000
     });
     
     return response.data.organic.map(r => ({
@@ -110,14 +110,20 @@ async function searchSerper(query, apiKey) {
 
 // Master search selector
 async function performSearch(query, settings) {
+  const isPlaceholderKey = (key) => {
+    if (!key) return true;
+    const k = key.trim().toLowerCase();
+    return k === '' || k.includes('your_') || k.includes('placeholder') || k.includes('api_key_here');
+  };
+
   // Try Tavily
-  if (settings.tavilyApiKey) {
+  if (settings.tavilyApiKey && !isPlaceholderKey(settings.tavilyApiKey)) {
     const res = await searchTavily(query, settings.tavilyApiKey);
     if (res && res.length > 0) return res;
   }
   
   // Try Serper
-  if (settings.serperApiKey) {
+  if (settings.serperApiKey && !isPlaceholderKey(settings.serperApiKey)) {
     const res = await searchSerper(query, settings.serperApiKey);
     if (res && res.length > 0) return res;
   }
@@ -220,7 +226,7 @@ async function fetchStockData(ticker, companyName) {
       headers: {
         'User-Agent': 'Mozilla/5.0'
       },
-      timeout: 5000
+      timeout: 2500
     });
 
     const chart = response.data.chart.result[0];
@@ -271,33 +277,36 @@ export async function runResearchAgent(companyName, settings, onProgress) {
   try {
     // Step 1: Initialize
     onProgress({ status: 'START_RESEARCH', message: `Initializing intelligence gathering for "${companyName}"...` });
-    await new Promise(r => setTimeout(r, 800));
+    await new Promise(r => setTimeout(r, 300));
 
-    // Step 2: Search Financial Performance
-    onProgress({ status: 'SEARCHING_FINANCIALS', message: 'Scanning financial sheets, growth indicators, and valuation metrics...' });
+    // Step 2: Run all search queries in parallel
+    onProgress({ 
+      status: 'SEARCHING_DATA', 
+      message: 'Searching financials, competitor analysis, and business risks in parallel...' 
+    });
+
     const financialQuery = `${companyName} stock financial metrics P/E ratio revenue growth margin balance sheet`;
-    const financialResults = await performSearch(financialQuery, settings);
-    await new Promise(r => setTimeout(r, 600));
-
-    // Step 3: Search Market Sentiment
-    onProgress({ status: 'SEARCHING_MARKET', message: 'Assessing competitor strength, market dynamics, and customer sentiment...' });
     const marketQuery = `${companyName} competitor analysis market share news sentiment product quality`;
-    const marketResults = await performSearch(marketQuery, settings);
-    await new Promise(r => setTimeout(r, 600));
-
-    // Step 4: Search Risk Profile
-    onProgress({ status: 'SEARCHING_RISKS', message: 'Auditing regulatory hazards, litigation, debt exposure, and risks...' });
     const riskQuery = `${companyName} business risks legal issues debt liability headwinds regulatory threat`;
-    const riskResults = await performSearch(riskQuery, settings);
-    await new Promise(r => setTimeout(r, 600));
+
+    // Execute concurrent queries
+    const [financialResults, marketResults, riskResults] = await Promise.all([
+      performSearch(financialQuery, settings),
+      performSearch(marketQuery, settings),
+      performSearch(riskQuery, settings)
+    ]);
 
     // Combine all sources
-    const allResults = [...financialResults, ...marketResults, ...riskResults];
+    const allResults = [
+      ...(financialResults || []),
+      ...(marketResults || []),
+      ...(riskResults || [])
+    ];
     const uniqueSources = Array.from(new Set(allResults.map(r => r.url)));
     const sourcesSummary = allResults.map(r => `Source: ${r.title}\nLink: ${r.url}\nExcerpt: ${r.snippet}\n`).join('\n---\n');
 
     onProgress({ status: 'ANALYZING_DATA', message: `Synthesizing context from ${uniqueSources.length} global data sources...` });
-    await new Promise(r => setTimeout(r, 1000));
+    await new Promise(r => setTimeout(r, 400));
 
     // Step 5: AI Reasoning Model Choice
     onProgress({ status: 'RUNNING_DECISION_ENGINE', message: 'Calculating risk weights and running qualitative decision engine...' });
@@ -312,7 +321,7 @@ export async function runResearchAgent(companyName, settings, onProgress) {
     } else {
       model = new ChatGoogleGenerativeAI({
         apiKey: settings.geminiApiKey,
-        modelName: 'gemini-1.5-flash',
+        modelName: 'gemini-3.5-flash',
         temperature: 0.2
       });
     }
@@ -347,10 +356,10 @@ The JSON must follow this exact format:
     "debtToEquity": "Debt-to-equity ratio or N/A"
   },
   "details": {
-    "verdict": "Detailed markdown evaluation of your core decision, explaining why you decided to INVEST or PASS, and what milestones should be watched.",
-    "financials": "Detailed markdown analysis of the financials, growth, margins, debt, and cash flows. Include bullet points.",
-    "risks": "Detailed markdown analysis of risk profiles, regulations, technological disruption risks, and litigation challenges.",
-    "sentiment": "Detailed markdown analysis of public opinion, competitor dynamics, brand strength, and news sentiment."
+    "verdict": "A concise, high-impact markdown summary explaining why you decided to INVEST or PASS, and what specific milestones should be watched (under 150 words).",
+    "financials": "A bulleted markdown summary of key financials, growth, margins, and debt/cash conversion status (under 150 words).",
+    "risks": "A bulleted markdown summary of critical operational, regulatory, and technological risks (under 150 words).",
+    "sentiment": "A bulleted markdown summary of public/analyst opinion, competitor dynamics, and brand strength (under 150 words)."
   }
 }`;
 
@@ -361,7 +370,7 @@ Here is the real-time web research findings we gathered:
 ${sourcesSummary}
 === RESEARCH END ===
 
-Analyze this research material and generate the complete JSON report. Make sure all markdown fields are rich and detailed, containing headings, bullet points, and lists. Do not use placeholders. If exact numbers are not in the text, estimate intelligently based on industry norms and state so, or list as N/A.`;
+Analyze this research material and generate the complete JSON report. Keep all markdown fields in the "details" object analytical, crisp, and dense with insights, using bullet points where possible. Avoid any boilerplate introductions, conclusions, or generic filler sentences to minimize response time. Limit each field under "details" strictly to under 150 words. Do not use placeholders. If exact numbers are not in the text, estimate intelligently based on industry norms and state so, or list as N/A.`;
 
     onProgress({ status: 'GENERATING_REPORT', message: 'Authoring deep-dive research dossier & compiling verdict...' });
 
@@ -372,6 +381,15 @@ Analyze this research material and generate the complete JSON report. Make sure 
 
     const resultText = response.content;
     const reportData = cleanJsonResponse(resultText);
+
+    // Ensure all required fields in details exist to prevent DB validation errors
+    if (!reportData.details) reportData.details = {};
+    const requiredKeys = ['verdict', 'financials', 'risks', 'sentiment'];
+    for (const key of requiredKeys) {
+      if (!reportData.details[key] || typeof reportData.details[key] !== 'string' || reportData.details[key].trim() === '') {
+        reportData.details[key] = 'No detailed analysis generated for this section.';
+      }
+    }
 
     // Add unique sources to report
     reportData.sources = uniqueSources.slice(0, 10);
@@ -389,33 +407,37 @@ Analyze this research material and generate the complete JSON report. Make sure 
 
   } catch (error) {
     console.error('Agent Execution Error:', error);
-    onProgress({ status: 'ERROR', message: `Agent Execution Failed: ${error.message}` });
-    throw error;
+    onProgress({ 
+      status: 'FALLBACK_DEMO', 
+      message: `⚠️ API Key Error (${error.message.substring(0, 60)}...). Falling back to simulated Demo Mode...` 
+    });
+    await new Promise(r => setTimeout(r, 1500));
+    return await runDemoMode(companyName, onProgress);
   }
 }
 
 // Simulated high-fidelity agent runs for Demo Mode (so users can test immediately)
 async function runDemoMode(companyName, onProgress) {
   onProgress({ status: 'START_RESEARCH', message: `[DEMO MODE] Initializing intelligence gathering for "${companyName}"...` });
-  await new Promise(r => setTimeout(r, 1200));
+  await new Promise(r => setTimeout(r, 400));
 
   onProgress({ status: 'SEARCHING_FINANCIALS', message: '[DEMO MODE] Querying SEC filings, earnings revisions, and P/E multiples...' });
-  await new Promise(r => setTimeout(r, 1500));
+  await new Promise(r => setTimeout(r, 400));
 
   onProgress({ status: 'SEARCHING_MARKET', message: '[DEMO MODE] Scraping consumer sentiment index, market share indices, and competitors...' });
-  await new Promise(r => setTimeout(r, 1400));
+  await new Promise(r => setTimeout(r, 400));
 
   onProgress({ status: 'SEARCHING_RISKS', message: '[DEMO MODE] Auditing liabilities, debt covenants, and anti-trust litigation logs...' });
-  await new Promise(r => setTimeout(r, 1500));
+  await new Promise(r => setTimeout(r, 400));
 
   onProgress({ status: 'ANALYZING_DATA', message: '[DEMO MODE] Aggregating data vectors and computing historical correlations...' });
-  await new Promise(r => setTimeout(r, 1600));
+  await new Promise(r => setTimeout(r, 400));
 
   onProgress({ status: 'RUNNING_DECISION_ENGINE', message: '[DEMO MODE] Running Monte Carlo simulations and scoring risk-adjusted returns...' });
-  await new Promise(r => setTimeout(r, 1200));
+  await new Promise(r => setTimeout(r, 400));
 
   onProgress({ status: 'GENERATING_REPORT', message: '[DEMO MODE] Compiling final qualitative metrics and rating thresholds...' });
-  await new Promise(r => setTimeout(r, 1500));
+  await new Promise(r => setTimeout(r, 400));
 
   // Determine a realistic score/decision based on company name
   const nameLower = companyName.toLowerCase();

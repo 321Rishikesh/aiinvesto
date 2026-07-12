@@ -129,11 +129,45 @@ export const db = {
 
   settings: {
     async get() {
+      const isPlaceholder = (val) => {
+        if (!val) return true;
+        const v = val.trim().toLowerCase();
+        return v === '' || v.includes('your_') || v.includes('placeholder') || v.includes('api_key_here');
+      };
+
       if (isMongoConnected) {
         let settings = await SettingsModel.findOne({ key: 'global_settings' });
         if (!settings) {
-          settings = new SettingsModel({ key: 'global_settings' });
+          settings = new SettingsModel({
+            key: 'global_settings',
+            geminiApiKey: process.env.GEMINI_API_KEY || '',
+            openAiApiKey: process.env.OPENAI_API_KEY || '',
+            tavilyApiKey: process.env.TAVILY_API_KEY || '',
+            serperApiKey: process.env.SERPER_API_KEY || ''
+          });
           await settings.save();
+        } else {
+          // Sync keys from .env if they are empty/placeholders in DB but set in .env
+          let updated = false;
+          if (isPlaceholder(settings.geminiApiKey) && process.env.GEMINI_API_KEY && !isPlaceholder(process.env.GEMINI_API_KEY)) {
+            settings.geminiApiKey = process.env.GEMINI_API_KEY;
+            updated = true;
+          }
+          if (isPlaceholder(settings.openAiApiKey) && process.env.OPENAI_API_KEY && !isPlaceholder(process.env.OPENAI_API_KEY)) {
+            settings.openAiApiKey = process.env.OPENAI_API_KEY;
+            updated = true;
+          }
+          if (isPlaceholder(settings.tavilyApiKey) && process.env.TAVILY_API_KEY && !isPlaceholder(process.env.TAVILY_API_KEY)) {
+            settings.tavilyApiKey = process.env.TAVILY_API_KEY;
+            updated = true;
+          }
+          if (isPlaceholder(settings.serperApiKey) && process.env.SERPER_API_KEY && !isPlaceholder(process.env.SERPER_API_KEY)) {
+            settings.serperApiKey = process.env.SERPER_API_KEY;
+            updated = true;
+          }
+          if (updated) {
+            await settings.save();
+          }
         }
         return settings;
       } else {
@@ -142,11 +176,17 @@ export const db = {
           data.settings = {};
           fs.writeFileSync(MOCK_DB_FILE, JSON.stringify(data, null, 2));
         }
+
+        const geminiApiKey = !isPlaceholder(data.settings.geminiApiKey) ? data.settings.geminiApiKey : (process.env.GEMINI_API_KEY || '');
+        const openAiApiKey = !isPlaceholder(data.settings.openAiApiKey) ? data.settings.openAiApiKey : (process.env.OPENAI_API_KEY || '');
+        const tavilyApiKey = !isPlaceholder(data.settings.tavilyApiKey) ? data.settings.tavilyApiKey : (process.env.TAVILY_API_KEY || '');
+        const serperApiKey = !isPlaceholder(data.settings.serperApiKey) ? data.settings.serperApiKey : (process.env.SERPER_API_KEY || '');
+
         return {
-          geminiApiKey: data.settings.geminiApiKey || '',
-          openAiApiKey: data.settings.openAiApiKey || '',
-          tavilyApiKey: data.settings.tavilyApiKey || '',
-          serperApiKey: data.settings.serperApiKey || ''
+          geminiApiKey,
+          openAiApiKey,
+          tavilyApiKey,
+          serperApiKey
         };
       }
     },
